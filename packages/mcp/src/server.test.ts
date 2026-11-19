@@ -66,4 +66,80 @@ describe("list_applications", () => {
     await client.close();
     await server.close();
   });
+
+  it("registers the read-only backend tools and omits sensitive fields", async () => {
+    const responses = new Map([
+      ["/applications", [{ id: "app-1", name: "website" }]],
+      ["/databases", [{ id: "db-1", name: "primary", dbConnectionUri: "postgres://user:secret@db" }]],
+      ["/deployments/jobs/ongoing", [{ id: "job-current", repoName: "website" }]],
+      ["/deployments/jobs/previous", [{ id: "job-previous", repoName: "website", logs: "contains a secret" }]],
+      ["/version", { version: "1.2.3", isLatest: true, isInProgress: false }],
+    ]);
+    const fetchMock = vi.fn<typeof globalThis.fetch>(async (input) => {
+      const { pathname } = new URL(input.toString());
+      const response = responses.get(pathname);
+      if (!response)
+        throw new Error(`Unexpected backend path: ${pathname}`);
+      return Response.json(response);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const server = createMcpServer({
+      apiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+    });
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const { tools } = await client.listTools();
+    expect(tools.map(tool => tool.name)).toEqual([
+      "list_applications",
+      "list_databases",
+      "list_ongoing_deployments",
+      "list_previous_deployments",
+      "get_delivery_version",
+    ]);
+
+    const databases = await client.callTool({ name: "list_databases" });
+    expect(databases.content).toEqual([
+      { type: "text", text: JSON.stringify([{ id: "db-1", name: "primary" }], null, 2) },
+    ]);
+
+    const previousDeployments = await client.callTool({ name: "list_previous_deployments" });
+    expect(previousDeployments.content).toEqual([
+      { type: "text", text: JSON.stringify([{ id: "job-previous", repoName: "website" }], null, 2) },
+    ]);
+
+    await expect(client.callTool({ name: "list_ongoing_deployments" })).resolves.toMatchObject({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify([{ id: "job-current", repoName: "website" }], null, 2),
+        },
+      ],
+    });
+    await expect(client.callTool({ name: "get_delivery_version" })).resolves.toMatchObject({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ version: "1.2.3", isLatest: true, isInProgress: false }, null, 2),
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls.map(([url]) => new URL(url.toString()).pathname)).toEqual([
+      "/databases",
+      "/deployments/jobs/previous",
+      "/deployments/jobs/ongoing",
+      "/version",
+    ]);
+    expect(fetchMock.mock.calls.every(([, options]) => new Headers(options?.headers).get("Authorization") === "Bearer test-token")).toBe(true);
+
+    await client.close();
+    await server.close();
+  });
 });

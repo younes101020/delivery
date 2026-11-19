@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@delivery/api": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "devDependencies": {
