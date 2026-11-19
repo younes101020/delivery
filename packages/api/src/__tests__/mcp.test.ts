@@ -44,4 +44,74 @@ describe("mcp API", () => {
       "Failed to list applications: backend response was not a list",
     );
   });
+
+  it("lists databases without exposing connection URIs", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json([
+      { id: "db-1", name: "primary", dbConnectionUri: "postgres://user:secret@db" },
+    ]));
+    const api = createMcpApi({
+      jobsApiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+      fetch,
+    });
+
+    await expect(api.listDatabases()).resolves.toEqual([
+      { id: "db-1", name: "primary" },
+    ]);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/databases", "http://jobs.test"),
+      { headers: { Authorization: "Bearer test-token" } },
+    );
+  });
+
+  it("lists ongoing deployments", async () => {
+    const deployments = [{ id: "job-1", repoName: "website" }];
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(deployments));
+    const api = createMcpApi({
+      jobsApiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+      fetch,
+    });
+
+    await expect(api.listOngoingDeployments()).resolves.toEqual(deployments);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/deployments/jobs/ongoing", "http://jobs.test"),
+      { headers: { Authorization: "Bearer test-token" } },
+    );
+  });
+
+  it("lists previous deployments without exposing their logs", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json([
+      { id: "job-1", repoName: "website", logs: "contains a secret" },
+    ]));
+    const api = createMcpApi({
+      jobsApiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+      fetch,
+    });
+
+    await expect(api.listPreviousDeployments()).resolves.toEqual([
+      { id: "job-1", repoName: "website" },
+    ]);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/deployments/jobs/previous", "http://jobs.test"),
+      { headers: { Authorization: "Bearer test-token" } },
+    );
+  });
+
+  it("gets the Delivery version", async () => {
+    const version = { version: "1.2.3", isLatest: true, isInProgress: false };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(version));
+    const api = createMcpApi({
+      jobsApiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+      fetch,
+    });
+
+    await expect(api.getDeliveryVersion()).resolves.toEqual(version);
+    expect(fetch).toHaveBeenCalledWith(
+      new URL("/version", "http://jobs.test"),
+      { headers: { Authorization: "Bearer test-token" } },
+    );
+  });
 });

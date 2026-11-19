@@ -1,3 +1,4 @@
+import { createMcpApi } from "@delivery/api/mcp";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 interface ServerConfig {
@@ -6,6 +7,10 @@ interface ServerConfig {
 }
 
 export function createMcpServer({ apiBaseUrl, bearerToken }: ServerConfig) {
+  const api = createMcpApi({
+    jobsApiBaseUrl: apiBaseUrl,
+    bearerToken,
+  });
   const server = new McpServer({
     name: "delivery",
     version: "1.0.0",
@@ -16,31 +21,51 @@ export function createMcpServer({ apiBaseUrl, bearerToken }: ServerConfig) {
     {
       description: "List applications deployed on this Delivery instance.",
     },
-    async () => {
-      const response = await fetch(new URL("/applications", apiBaseUrl), {
-        headers: {
-          Authorization: `Bearer ${bearerToken}`,
-        },
-      });
+    async () => jsonToolResult(await api.listApplications()),
+  );
 
-      if (!response.ok)
-        throw new Error(`Failed to list applications: backend returned HTTP ${response.status}`);
-
-      const applications: unknown = await response.json();
-
-      if (!Array.isArray(applications))
-        throw new Error("Failed to list applications: backend response was not a list");
-
-      return {
-        content: [
-          {
-            type: "text",
-            text: JSON.stringify(applications, null, 2),
-          },
-        ],
-      };
+  server.registerTool(
+    "list_databases",
+    {
+      description: "List databases without exposing their connection URIs.",
     },
+    async () => jsonToolResult(await api.listDatabases()),
+  );
+
+  server.registerTool(
+    "list_ongoing_deployments",
+    {
+      description: "List deployments that are currently in progress.",
+    },
+    async () => jsonToolResult(await api.listOngoingDeployments()),
+  );
+
+  server.registerTool(
+    "list_previous_deployments",
+    {
+      description: "List completed deployments without exposing their logs.",
+    },
+    async () => jsonToolResult(await api.listPreviousDeployments()),
+  );
+
+  server.registerTool(
+    "get_delivery_version",
+    {
+      description: "Get the Delivery instance version and update status.",
+    },
+    async () => jsonToolResult(await api.getDeliveryVersion()),
   );
 
   return server;
+}
+
+function jsonToolResult(result: unknown) {
+  return {
+    content: [
+      {
+        type: "text" as const,
+        text: JSON.stringify(result, null, 2),
+      },
+    ],
+  };
 }
