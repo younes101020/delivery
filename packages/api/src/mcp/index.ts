@@ -7,20 +7,25 @@ export interface McpApiConfig {
 export function createMcpApi({ jobsApiBaseUrl, bearerToken, fetch: fetchImplementation = globalThis.fetch }: McpApiConfig) {
   return {
     async listApplications(): Promise<unknown[]> {
+      await assertMcpEnabled();
       return fetchJsonArray("/applications", "applications");
     },
     async listDatabases(): Promise<Record<string, unknown>[]> {
+      await assertMcpEnabled();
       const databases = await fetchJsonArray("/databases", "databases");
       return omitFields(databases, ["dbConnectionUri"], "databases");
     },
     async listOngoingDeployments(): Promise<unknown[]> {
+      await assertMcpEnabled();
       return fetchJsonArray("/deployments/jobs/ongoing", "ongoing deployments");
     },
     async listPreviousDeployments(): Promise<Record<string, unknown>[]> {
+      await assertMcpEnabled();
       const deployments = await fetchJsonArray("/deployments/jobs/previous", "previous deployments");
       return omitFields(deployments, ["logs"], "previous deployments");
     },
     async getDeliveryVersion(): Promise<Record<string, unknown>> {
+      await assertMcpEnabled();
       const resource = "Delivery version";
       const response = await fetchImplementation(new URL("/version", jobsApiBaseUrl), {
         headers: {
@@ -39,6 +44,25 @@ export function createMcpApi({ jobsApiBaseUrl, bearerToken, fetch: fetchImplemen
       return version;
     },
   };
+
+  async function assertMcpEnabled() {
+    const response = await fetchImplementation(new URL("/serverconfig", jobsApiBaseUrl), {
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+      },
+    });
+
+    if (!response.ok)
+      throw new Error(`Failed to check MCP availability: backend returned HTTP ${response.status}`);
+
+    const configuration: unknown = await response.json();
+
+    if (!isRecord(configuration) || typeof configuration.mcpEnabled !== "boolean")
+      throw new TypeError("Failed to check MCP availability: backend response did not include the MCP setting");
+
+    if (!configuration.mcpEnabled)
+      throw new Error("MCP is disabled for this Delivery instance");
+  }
 
   async function fetchJsonArray(path: string, resource: string): Promise<unknown[]> {
     const response = await fetchImplementation(new URL(path, jobsApiBaseUrl), {

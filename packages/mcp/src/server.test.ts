@@ -11,7 +11,9 @@ describe("list_applications", () => {
 
   it("fetches applications from the jobs API with bearer authentication", async () => {
     const applications = [{ id: "app-1", name: "website" }];
-    const fetchMock = vi.fn().mockResolvedValue(Response.json(applications));
+    const fetchMock = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ mcpEnabled: true }))
+      .mockResolvedValueOnce(Response.json(applications));
     vi.stubGlobal("fetch", fetchMock);
 
     const server = createMcpServer({
@@ -39,7 +41,9 @@ describe("list_applications", () => {
   });
 
   it("reports backend errors rather than returning an empty list", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 503 })));
+    vi.stubGlobal("fetch", vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ mcpEnabled: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 })));
 
     const server = createMcpServer({
       apiBaseUrl: "http://jobs.test",
@@ -69,6 +73,7 @@ describe("list_applications", () => {
 
   it("registers the read-only backend tools and omits sensitive fields", async () => {
     const responses = new Map([
+      ["/serverconfig", { mcpEnabled: true }],
       ["/applications", [{ id: "app-1", name: "website" }]],
       ["/databases", [{ id: "db-1", name: "primary", dbConnectionUri: "postgres://user:secret@db" }]],
       ["/deployments/jobs/ongoing", [{ id: "job-current", repoName: "website" }]],
@@ -130,14 +135,53 @@ describe("list_applications", () => {
       ],
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
     expect(fetchMock.mock.calls.map(([url]) => new URL(url.toString()).pathname)).toEqual([
+      "/serverconfig",
       "/databases",
+      "/serverconfig",
       "/deployments/jobs/previous",
+      "/serverconfig",
       "/deployments/jobs/ongoing",
+      "/serverconfig",
       "/version",
     ]);
     expect(fetchMock.mock.calls.every(([, options]) => new Headers(options?.headers).get("Authorization") === "Bearer test-token")).toBe(true);
+
+    await client.close();
+    await server.close();
+  });
+
+  it("blocks tool calls when MCP is disabled", async () => {
+    const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ mcpEnabled: false }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const server = createMcpServer({
+      apiBaseUrl: "http://jobs.test",
+      bearerToken: "test-token",
+    });
+    const client = new Client({ name: "test-client", version: "1.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+
+    await server.connect(serverTransport);
+    await client.connect(clientTransport);
+
+    const result = await client.callTool({ name: "list_applications" });
+
+    expect(result).toMatchObject({
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "MCP is disabled for this Delivery instance",
+        },
+      ],
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const request = fetchMock.mock.calls[0]?.[0];
+    if (!request)
+      throw new Error("The MCP setting endpoint was not checked.");
+    expect(new URL(request.toString()).pathname).toBe("/serverconfig");
 
     await client.close();
     await server.close();

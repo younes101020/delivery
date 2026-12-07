@@ -1,0 +1,1 @@
+ALTER TABLE "system_config" ADD COLUMN "mcp_enabled" boolean DEFAULT true NOT NULL;
