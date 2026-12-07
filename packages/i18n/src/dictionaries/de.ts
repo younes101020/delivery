@@ -9,4 +9,23 @@ const dictionary: DictionaryOverlay = {
   navigation: { platform: "Plattform", deployments: "Bereitstellungen", applications: "Anwendungen", domainName: "Domainname", new: "Neu", databases: "Datenbanken", hub: "Hub", settings: "Einstellungen", general: "Allgemein", account: "Konto", team: "Team", apiKeys: "API-Schlüssel", logOut: "Abmelden", toggle: "Navigation umschalten" },
 };
 
+dictionary.settings = {
+  ...dictionary.settings,
+  mcp: {
+    title: "MCP",
+    description: "Aktiviere oder deaktiviere die MCP-Tools für diese Delivery-Instanz.",
+    toggleLabel: "MCP aktivieren",
+    enabledDescription: "MCP-Tools sind für verbundene Clients verfügbar.",
+    disabledDescription: "MCP-Aufrufe sind für diese Instanz gesperrt.",
+    enabledToast: "MCP wurde aktiviert.",
+    disabledToast: "MCP wurde deaktiviert.",
+    updateError: "MCP-Einstellungen konnten nicht aktualisiert werden.",
+  },
+};
+
+dictionary.navigation = {
+  ...dictionary.navigation,
+  mcp: "MCP",
+};
+
 export default dictionary;

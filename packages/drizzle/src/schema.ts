@@ -8,6 +8,7 @@ export const systemConfig = pgTable("system_config", {
   completedByUserId: text("completed_by_user_id"),
   domainName: text("domain_name"),
   wildcardDomain: text("wildcard_domain"),
+  mcpEnabled: boolean("mcp_enabled").notNull().default(true),
 });
 
 export const users = pgTable("users", {

@@ -104,6 +104,16 @@
       "instanceNameHelp": "The name of your Delivery instance.",
       "domainHelp": "The fully qualified domain name used to access your Delivery instance."
     },
+    "mcp": {
+      "title": "MCP",
+      "description": "Enable or disable the MCP tools for this Delivery instance.",
+      "toggleLabel": "Enable MCP",
+      "enabledDescription": "MCP tools are available to connected clients.",
+      "disabledDescription": "MCP tool calls are blocked for this instance.",
+      "enabledToast": "MCP has been enabled.",
+      "disabledToast": "MCP has been disabled.",
+      "updateError": "Unable to update MCP settings."
+    },
     "account": {
       "title": "Account details",
       "description": "Account-related information.",
@@ -293,6 +303,7 @@
     "account": "Account",
     "team": "Team",
     "apiKeys": "API keys",
+    "mcp": "MCP",
     "logOut": "Log out",
     "toggle": "Toggle navigation"
   }
